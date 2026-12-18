@@ -332,6 +332,7 @@ function editNote(tab) {
   noteTabId = tab.id;
   const input = $("tab-note");
   input.value = tab.note ?? "";
+  $("note-status").textContent = "";
   $("note-dialog").showModal();
   input.focus();
 }
