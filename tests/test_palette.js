@@ -262,6 +262,7 @@ async function palette({
     browser,
     document,
     Intl: intl,
+    URLSearchParams,
     structuredClone,
     location: {hash: scope && `#${scope}`},
     navigator: {
@@ -883,6 +884,7 @@ test("→ opens a tab's actions, Esc returns with the query, and actions target 
     "Reload tab",
     "Duplicate tab",
     "New tab below",
+    "New child tab",
     "Unload tab",
     "Close branch",
     "Close tab",
@@ -1015,7 +1017,7 @@ test("the new tab commands follow the existing ones and use the selection, or th
   const tabs = defaultTabs();
   Object.assign(tabs[0], {pinned: true, muted: true});
   const listed = (await palette({scope: "commands", selection, tabs})).labels();
-  assert.deepEqual(listed.slice(0, 15), [
+  assert.deepEqual(listed.slice(0, 16), [
     "New tab",
     "Duplicate selected tabs",
     "Pin selected tabs",
@@ -1026,6 +1028,7 @@ test("the new tab commands follow the existing ones and use the selection, or th
     "Close selected tabs",
     "Add note…",
     "New tab below",
+    "New child tab",
     "Reload selected tabs",
     "Mute selected tabs",
     "Unmute selected tabs",
@@ -1046,10 +1049,12 @@ test("the new tab commands follow the existing ones and use the selection, or th
   const tabIds = ["h2", "h1"];
   const newTab = {windowId, url: "about:newtab"};
   assert.deepEqual(await sent("New tab below", "tab.open", {selection}), [{...newTab, afterId: "h1"}]);
+  assert.deepEqual(await sent("New child tab", "tab.open", {selection}), [{...newTab, parentId: "h1"}]);
   assert.deepEqual(await sent("Reload selected tabs", "tab.reload", {selection}), [{windowId, tabIds}]);
   assert.deepEqual(await sent("Mute selected tabs", "tab.mute", {selection}), [{windowId, tabIds, muted: true}]);
   assert.deepEqual(await sent("Unmute selected tabs", "tab.mute", {selection}), [{windowId, tabIds, muted: false}]);
   assert.deepEqual(await sent("New tab below", "tab.open"), [{...newTab, afterId: "h1"}]);
+  assert.deepEqual(await sent("New child tab", "tab.open"), [{...newTab, parentId: "h1"}]);
   assert.deepEqual(await sent("Reload tab", "tab.reload"), [{windowId, tabIds: ["h1"]}]);
   assert.deepEqual(await sent("Reopen closed tab", "tab.closed.restore"), [{windowId, latest: true}]);
 
@@ -1084,6 +1089,14 @@ test("a tab's actions reload, mute, and open a new tab in that tab's window", as
   assert.deepEqual(elsewhere.sent("tab.open"), [{windowId: 73, url: "about:newtab", afterId: "d1"}]);
   assert.deepEqual(elsewhere.sent("tab.reveal"), [{windowId: 73, tabId: "new"}], "shows the window with the new tab");
   assert.deepEqual((await run("child page", "New tab below")).sent("tab.reveal"), []);
+  const childElsewhere = await run("docs index", "New child tab");
+  assert.deepEqual(childElsewhere.sent("tab.open"), [{windowId: 73, url: "about:newtab", parentId: "d1"}]);
+  assert.deepEqual(
+    childElsewhere.sent("tab.reveal"),
+    [{windowId: 73, tabId: "new"}],
+    "shows the window with the new child tab",
+  );
+  assert.deepEqual((await run("child page", "New child tab")).sent("tab.reveal"), []);
 });
 
 test("rename checks names, renames any context, and names an unnamed window", async () => {
@@ -1815,6 +1828,50 @@ test("close buttons keep the query and the popup open, and failed closes keep th
   assert.equal(button().attributes["aria-label"], "Remove from saved context: Saved flight");
 });
 
+test("row quick-action button renders the park icon on open contexts and the close icon on tabs", async () => {
+  const iconPath = row => {
+    const button = row.children.find(node => node.className === "close-row");
+    if (!button) return null;
+    assert.equal(button.children.length, 1);
+    const [svg] = button.children;
+    assert.equal(svg.tagName, "SVG");
+    assert.equal(svg.attributes["aria-hidden"], "true");
+    assert.equal(svg.children.length, 1);
+    assert.equal(svg.children[0].tagName, "PATH");
+    return svg.children[0].attributes.d;
+  };
+
+  for (const scope of ["contexts", "all"]) {
+    const h = await palette({scope, stored: {"searchIncludeSavedContexts.v1": true}});
+    const icons = h.run("ICONS");
+    const rowByLabel = label =>
+      h.rows().find(row => row.children.find(n => n.className === "label").textContent === label);
+
+    const hereRow = rowByLabel("Here");
+    const docsRow = rowByLabel("Docs");
+    assert.equal(iconPath(hereRow), icons.park, `${scope}: current open context uses park icon`);
+    assert.equal(iconPath(docsRow), icons.park, `${scope}: other open context uses park icon`);
+    assert.equal(
+      docsRow.children.find(node => node.className === "close-row").attributes["aria-label"],
+      "Park context: Docs",
+    );
+    assert.equal(iconPath(rowByLabel("Trip")), null, `${scope}: parked context has no hover quick-action button`);
+
+    if (scope === "all") {
+      assert.equal(iconPath(rowByLabel("Home page")), icons.close, "all: live tab uses close icon");
+      h.type("saved flight");
+      assert.equal(iconPath(rowByLabel("Saved flight")), icons.close, "all: saved tab uses close icon");
+    }
+  }
+
+  const tabs = await palette({scope: "tabs", stored: {"searchIncludeSavedContexts.v1": true}});
+  const icons = tabs.run("ICONS");
+  const rowByLabel = label =>
+    tabs.rows().find(row => row.children.find(n => n.className === "label").textContent === label);
+  assert.equal(iconPath(rowByLabel("Home page")), icons.close, "tabs: live tab uses close icon");
+  assert.equal(iconPath(rowByLabel("Saved flight")), icons.close, "tabs: saved tab uses close icon");
+});
+
 test("Shift+Backspace also closes, for Mac keyboards without a Delete key", async () => {
   const h = await palette({scope: "tabs"});
   assert.equal(h.key("Backspace", {shiftKey: true}), true);
@@ -2070,4 +2127,132 @@ test("Your tabs opens the page that counts the open tabs", async () => {
     ["moz-extension://test/tabs.html"],
   );
   assert.equal(h.state.closed, true);
+});
+
+test("opening with #move?tab=... starts directly in Move with the requested tabs and descendants state", async () => {
+  const single = await palette({scope: "move?tab=h1"});
+  assert.equal(single.run("step.type"), "move");
+  assert.equal(single.run("step.descendants"), false);
+  assert.equal(single.get("crumb-title").textContent, "Move “Home page” to…");
+  assert.deepEqual(single.labels(), ["Docs", "Trip"]);
+  single.key("Enter");
+  await settle();
+  assert.deepEqual(single.sent("tab.move"), [
+    {windowId: WINDOW, contextId: "docs", tabIds: ["h1"], includeDescendants: false},
+  ]);
+  assert.equal(single.state.closed, true);
+
+  const branch = await palette({scope: "move?tab=h1&tab=h2&tab=missing&descendants=1"});
+  assert.equal(branch.run("step.type"), "move");
+  assert.equal(branch.run("step.descendants"), true);
+  assert.equal(branch.get("crumb-title").textContent, "Move 2 tabs to…");
+  branch.type("trip");
+  branch.key("Enter");
+  await settle();
+  assert.deepEqual(branch.sent("tab.move"), [
+    {windowId: WINDOW, contextId: "trip", tabIds: ["h1", "h2"], includeDescendants: true},
+  ]);
+});
+
+test("direct #move closes immediately on Escape, keeps the back button working, and falls back when no target exists", async () => {
+  const escaped = await palette({scope: "move?tab=h1"});
+  escaped.type("trip");
+  assert.equal(escaped.key("Escape"), true);
+  assert.equal(escaped.state.closed, true);
+
+  const backed = await palette({scope: "move?tab=h1"});
+  backed.get("back").onclick();
+  assert.equal(backed.run("step"), null);
+  assert.equal(backed.run("scope"), "contexts");
+  assert.equal(backed.state.closed, false);
+
+  const missing = await palette({scope: "move?tab=gone"});
+  assert.equal(missing.run("step"), null);
+  assert.equal(missing.run("scope"), "contexts");
+});
+
+test("context notes appear in palette rows, search, move destinations, preview, actions, and command editor", async () => {
+  const contexts = [
+    {id: "work", name: "Work", windowId: WINDOW, tabs: 3, lastUsedAt: 300, note: "Sprint 42\nAuth migration"},
+    {id: "docs", name: "Docs", windowId: 73, tabs: 2, lastUsedAt: 200, note: ""},
+    {id: "trip", name: "Trip", windowId: null, tabs: 1, lastUsedAt: 100, note: "Book train to Krakow"},
+  ];
+  const h = await palette({
+    scope: "contexts",
+    contexts,
+    replies: {
+      "context.note.get": ({contextId}) => ({
+        ok: true,
+        result: {note: contexts.find(c => c.id === contextId)?.note ?? ""},
+      }),
+      "context.note.set": ({note}) => ({ok: true, result: {note}}),
+    },
+  });
+
+  // Row renders single-line .row-note excerpt and .option.has-note for contexts with notes.
+  const workRow = h.rows()[0];
+  assert.equal(workRow.className, "option has-note");
+  const workNote = workRow.children.find(node => node.className === "row-note");
+  assert.equal(workNote.textContent, "Sprint 42 Auth migration");
+  assert.equal(workNote.title, "Sprint 42\nAuth migration");
+  assert.equal(h.rows()[1].className, "option");
+
+  // Preview shows .note-box with full multiline note.
+  const noteBox = h.get("preview").children.find(node => node.className === "note-box");
+  assert.equal(noteBox.textContent, "Sprint 42\nAuth migration");
+
+  // Searching matches text inside context notes and highlights the term.
+  h.type("krakow");
+  assert.deepEqual(h.labels(), ["Trip"]);
+  const tripNote = h.rows()[0].children.find(node => node.className === "row-note");
+  assert.equal(tripNote.title, "Book train to Krakow");
+  assert.equal(
+    tripNote.children.some(node => node.tagName === "MARK" && node.textContent === "Krakow"),
+    true,
+  );
+
+  // Context actions include "Edit note…" when a note exists, and opening it loads context.note.get and saves via context.note.set.
+  h.key("ArrowRight");
+  assert.equal(h.labels().includes("Edit note…"), true);
+  h.type("edit note");
+  h.key("Enter");
+  await settle();
+  assert.deepEqual(h.sent("context.note.get"), [{windowId: WINDOW, contextId: "trip"}]);
+  assert.equal(h.get("crumb-title").textContent, "Note for “Trip”");
+  const editor = h.get("note");
+  assert.equal(editor.value, "Book train to Krakow");
+
+  // Esc returns to actions without saving.
+  editor.onkeydown({key: "Escape", preventDefault() {}, stopPropagation() {}});
+  assert.deepEqual(h.sent("context.note.set"), []);
+  assert.equal(h.labels().includes("Edit note…"), true);
+
+  // Re-enter editor and save with Ctrl+Enter.
+  h.type("edit note");
+  h.key("Enter");
+  await settle();
+  const editor2 = h.get("note");
+  editor2.value = "Book train & hotel";
+  editor2.onkeydown({key: "Enter", ctrlKey: true, preventDefault() {}});
+  await settle();
+  assert.deepEqual(h.sent("context.note.set"), [{windowId: WINDOW, contextId: "trip", note: "Book train & hotel"}]);
+  assert.equal(h.state.closed, true);
+
+  // Top-level command exists for named current context and is absent on an unnamed window.
+  const cmdNamed = await palette({scope: "commands", contexts});
+  cmdNamed.type("context note");
+  assert.equal(cmdNamed.labels()[0], "Edit context note…");
+  const cmdUnnamed = await palette({scope: "commands", contexts: contexts.slice(1)});
+  cmdUnnamed.type("context note");
+  assert.deepEqual(cmdUnnamed.labels(), []);
+
+  // Move destinations search and show context notes too.
+  const move = await palette({scope: "commands", contexts});
+  move.type("move to");
+  move.key("Enter");
+  await settle();
+  move.type("krakow");
+  assert.equal(move.labels()[0], "Trip");
+  assert.equal(move.rows()[0].className, "option has-note");
+  assert.equal(move.rows()[0].children.find(node => node.className === "row-note").title, "Book train to Krakow");
 });

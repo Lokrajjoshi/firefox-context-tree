@@ -4,7 +4,9 @@ const $ = id => document.getElementById(id);
 let windowId;
 let refreshTimer;
 let viewRevision = 0;
+let savedContextId;
 let savedContextName;
+let savedContextNote = "";
 let savingContext = false;
 let renaming = false;
 // Firefox's own sidebar header shows the name we give it with sidebarAction.setTitle.
@@ -95,10 +97,7 @@ let typeaheadBuffer = "";
 let typeaheadTimer;
 let orderedTabs = [];
 let visibleTabs = [];
-let moveTargets = [];
-let requestedMove = [];
-let moveMatches = [];
-let moveActive = 0;
+let otherContexts = [];
 const selection = new Set();
 let selectionAnchor;
 const rangeAdditions = new Set();
@@ -201,137 +200,33 @@ async function muteTabs(tabs, muted) {
   showStatus(muted ? tp("sidebarMutedTabs", changed) : tp("sidebarUnmutedTabs", changed));
 }
 
-function showMoveDialog(tabs, includeDescendants = false) {
+function openMovePalette(tabs, includeDescendants = false) {
   if (!tabs.length) return;
-  requestedMove = tabs.map(tab => tab.id);
-  $("move-search").value = "";
-  $("move-children").checked = includeDescendants;
-  showMoveTitle();
-  renderMoveDestinations();
-  $("move-dialog").showModal();
-  $("move-search").focus();
-}
-
-function showMoveTitle() {
-  $("move-title").textContent = $("move-children").checked
-    ? tp("sidebarMoveBranchesTitle", requestedMove.length)
-    : tp("sidebarMoveTabsTitle", requestedMove.length);
-}
-
-// The typed text as a new destination, when it is a valid name no context uses yet.
-function newMoveContext() {
-  const name = $("move-search").value.trim();
-  if (!name || name.length > 80) return [];
-  const taken = [savedContextName ?? "", ...moveTargets.map(context => context.name)].some(
-    other => other.toLowerCase() === name.toLowerCase(),
+  return openPaletteMove(
+    windowId,
+    tabs.map(tab => tab.id),
+    includeDescendants,
   );
-  return taken ? [] : [{newName: name, name}];
 }
 
-function renderMoveDestinations() {
-  const items = moveTargets.map(context => ({context, label: context.name, haystack: context.name.toLowerCase()}));
-  moveMatches = [
-    ...SearchMatch.filter(items, $("move-search").value, true).map(item => item.context),
-    ...newMoveContext(),
-  ];
-  $("move-context").replaceChildren(
-    ...moveMatches.map((context, index) => {
-      const option = document.createElement("li");
-      option.id = `move-option-${index}`;
-      option.setAttribute("role", "option");
-      if (context.newName) option.className = "move-new";
-      const label = context.newName ? t("paletteMoveToNewContext", context.newName) : context.name;
-      option.setAttribute("title", label);
-      const name = document.createElement("span");
-      name.className = "move-name";
-      name.textContent = label;
-      const meta = document.createElement("span");
-      meta.className = "move-meta";
-      meta.textContent = context.newName
-        ? t("paletteMoveToNewContextDetail")
-        : context.windowId !== null
-          ? tp("paletteTabCount", context.tabs)
-          : tp("paletteSavedTabs", context.tabs);
-      option.append(name, meta);
-      option.onclick = () => highlightMove(index);
-      option.ondblclick = () => commitMove();
-      return option;
-    }),
-  );
-  $("move-empty").hidden = moveMatches.length > 0;
-  $("move-submit").disabled = !moveMatches.length;
-  highlightMove(0);
-}
-
-function highlightMove(index) {
-  moveActive = index;
-  const options = $("move-context").children;
-  for (let i = 0; i < options.length; i++) options[i].setAttribute("aria-selected", String(i === index));
-  if (options[index]) {
-    $("move-search").setAttribute("aria-activedescendant", options[index].id);
-    options[index].scrollIntoView({block: "nearest"});
-  } else {
-    $("move-search").removeAttribute("aria-activedescendant");
-  }
-}
-
-function commitMove() {
-  const context = moveMatches[moveActive];
-  if (!context) return;
-  const params = {
-    ...(context.newName ? {newContextName: context.newName} : {contextId: context.id}),
-    tabIds: requestedMove,
-    includeDescendants: $("move-children").checked,
-  };
-  $("move-dialog").close();
-  action(async () => {
-    const {moved} = await call("tab.move", params);
-    if (context.name) showNamedStatus(context.name, mark => tp("sidebarMovedTabs", moved, mark));
-    else showStatus(tp("sidebarMovedTabsUnnamed", moved));
-  });
-}
-
-$("move-children-key").textContent =
-  typeof navigator !== "undefined" && /Mac/.test(navigator.platform ?? "") ? "⌥D" : "Alt+D";
-$("move-children").onchange = showMoveTitle;
-$("move-search").oninput = renderMoveDestinations;
-$("move-context").onmousedown = event => event.preventDefault();
-$("move-search").onkeydown = event => {
-  if (event.isComposing) return;
-  if ((event.key === "ArrowDown" || event.key === "ArrowUp") && moveMatches.length) {
-    event.preventDefault();
-    const delta = event.key === "ArrowDown" ? 1 : -1;
-    highlightMove(Math.max(0, Math.min(moveMatches.length - 1, moveActive + delta)));
-  } else if (event.key === "Enter") {
-    event.preventDefault();
-    commitMove();
-  } else if (event.key === "Escape") {
-    event.preventDefault();
-    $("move-dialog").close();
-  }
-};
-$("move-dialog").onkeydown = event => {
-  if (event.isComposing) return;
-  if (event.altKey && !event.ctrlKey && !event.metaKey && event.code === "KeyD") {
-    event.preventDefault();
-    if (!event.repeat) {
-      $("move-children").checked = !$("move-children").checked;
-      showMoveTitle();
-    }
-  }
-};
-$("cancel-move").onclick = () => $("move-dialog").close();
-$("move-form").onsubmit = event => {
-  event.preventDefault();
-  commitMove();
-};
-
-let noteTabId;
+let noteTarget;
 
 function editNote(tab) {
-  noteTabId = tab.id;
+  noteTarget = {type: "tab", tabId: tab.id};
+  $("note-title").textContent = t("tabNote");
   const input = $("tab-note");
   input.value = tab.note ?? "";
+  $("note-status").textContent = "";
+  $("note-dialog").showModal();
+  input.focus();
+}
+
+function editContextNote() {
+  if (!savedContextId) return;
+  noteTarget = {type: "context", contextId: savedContextId};
+  $("note-title").textContent = t("contextNote");
+  const input = $("tab-note");
+  input.value = savedContextNote;
   $("note-status").textContent = "";
   $("note-dialog").showModal();
   input.focus();
@@ -360,10 +255,15 @@ async function saveNote() {
   const dialog = $("note-dialog");
   $("note-status").textContent = "";
   try {
-    await call("tab.note.set", {tabId: noteTabId, note: $("tab-note").value});
+    const isContext = noteTarget?.type === "context";
+    if (isContext) {
+      await call("context.note.set", {contextId: noteTarget.contextId, note: $("tab-note").value});
+    } else {
+      await call("tab.note.set", {tabId: noteTarget.tabId, note: $("tab-note").value});
+    }
     dialog.close();
     await action(async () => {
-      showStatus(t("sidebarNoteSaved"));
+      showStatus(isContext ? t("sidebarContextNoteSaved") : t("sidebarNoteSaved"));
     });
   } catch (error) {
     $("note-status").textContent = error.message;
@@ -459,6 +359,7 @@ function openTabMenu(event, tab, anchor, restoreFocus = () => focusRow(tab.id)) 
     },
     {
       newTabBelow: target => call("tab.open", {url: "about:newtab", afterId: target.id}),
+      newChildTab: target => call("tab.open", {url: "about:newtab", parentId: target.id}),
       reload: target => reloadTabs(target),
       mute: (target, muted) => muteTabs(target, muted),
       pin: (target, pinned) => call("tab.pin", {tabId: target.id, pinned}),
@@ -467,7 +368,7 @@ function openTabMenu(event, tab, anchor, restoreFocus = () => focusRow(tab.id)) 
       note: target => editNote(target),
       rename: target => editTabName(target),
       toggleNote: target => toggleNote(target),
-      move: (target, includeDescendants) => showMoveDialog(target, includeDescendants),
+      move: (target, includeDescendants) => openMovePalette(target, includeDescendants),
       copy: (target, markdown) => copyTabs(target, markdown),
       toggleSelected: target => {
         setSelectionMode(true);
@@ -481,10 +382,12 @@ function openTabMenu(event, tab, anchor, restoreFocus = () => focusRow(tab.id)) 
   menu.replaceChildren(
     ...sections.flatMap((items, index) => [
       ...(index ? [document.createElement("hr")] : []),
-      ...items.map(({label, run, enabled}) => {
+      ...items.map(({id, icon, label, run, enabled}) => {
         const button = document.createElement("button");
         button.type = "button";
         button.setAttribute("role", "menuitem");
+        if (icon) button.dataset.icon = icon;
+        if (id === "close" || id === "close-branch") button.dataset.danger = "true";
         button.textContent = label;
         button.disabled = !enabled;
         button.onclick = () => {
@@ -562,7 +465,7 @@ $("select-visible").onclick = () => {
 $("copy-url-selected").onclick = () => action(() => copyTabs(selectedTabs(), false));
 $("copy-selected").onclick = () => action(() => copyTabs(selectedTabs(), true));
 $("close-selected").onclick = () => action(() => closeTabs(selectedTabs()));
-$("move-selected").onclick = () => showMoveDialog(selectedTabs());
+$("move-selected").onclick = () => action(() => openMovePalette(selectedTabs()));
 $("new-tab").onclick = () => action(() => call("tab.open", {url: "about:newtab"}));
 
 function siteIcon(tab, cache = siteIcons) {
@@ -615,6 +518,27 @@ setInterval(() => {
   for (const badge of $("tree").querySelectorAll(".tab-age")) updateAge(badge, now);
 }, 60000);
 
+const TAB_DRAG_TYPE = "application/x-context-tree-tab";
+const TAB_PINNED_DRAG_TYPE = "application/x-context-tree-pinned";
+
+function hasDragType(dataTransfer, type) {
+  const types = dataTransfer?.types;
+  if (!types) return false;
+  return typeof types.includes === "function" ? types.includes(type) : Array.from(types).includes(type);
+}
+
+function parseDragData(dataTransfer) {
+  const raw = dataTransfer?.getData?.(TAB_DRAG_TYPE);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && Number.isInteger(parsed.windowId) && typeof parsed.tabId === "string" && parsed.tabId) {
+      return parsed;
+    }
+  } catch {}
+  return null;
+}
+
 function setDropTarget(row, position) {
   if (dropTargetRow !== row) dropTargetRow?.removeAttribute("data-drop-target");
   dropTargetRow = row;
@@ -628,10 +552,11 @@ function endTabDrag() {
   scheduleRender();
 }
 
-// Returns `position` when the current tree allows placing `sourceId` there, otherwise null.
-function placement(sourceId, target, position) {
+// Returns `position` when the current tree allows placing `source` (tab ID or virtual {id, pinned}) there, otherwise null.
+function placement(source, target, position) {
   if (selectionMode) return null;
-  const allowed = TreeNav.canPlace(tabsById.get(sourceId), target, position, {
+  const node = typeof source === "string" ? tabsById.get(source) : source;
+  const allowed = TreeNav.canPlace(node, target, position, {
     parentOf: id => tabsById.get(id)?.parentId ?? null,
     firstUnpinnedId,
     lastPinnedId,
@@ -644,13 +569,23 @@ function rowEntry(target) {
 }
 
 function dropTarget(event) {
+  if (selectionMode) return {};
+  const crossWindow =
+    draggedTabId === undefined && Number.isInteger(windowId) && hasDragType(event.dataTransfer, TAB_DRAG_TYPE);
+  if (draggedTabId === undefined && !crossWindow) return {};
   const row = event.target?.closest?.("#tree .row");
-  const tab = row && tabsById.get(row.parentElement.dataset.tabId);
-  if (!tab || draggedTabId === undefined) return {};
+  if (!row) {
+    if (!crossWindow) return {};
+    if (hasDragType(event.dataTransfer, TAB_PINNED_DRAG_TYPE) && firstUnpinnedId !== undefined) return {};
+    return {row: treeElement, position: "append"};
+  }
+  const tab = tabsById.get(row.parentElement.dataset.tabId);
+  if (!tab) return {};
   const {top, height} = row.getBoundingClientRect();
   const line = row.querySelector(".tab")?.offsetHeight;
   const zone = TreeNav.dropZone(event.clientY - top, height, line && Math.min(height, line + row.clientTop * 2));
-  return {row, tab, position: placement(draggedTabId, tab, zone)};
+  const source = crossWindow ? {id: null, pinned: hasDragType(event.dataTransfer, TAB_PINNED_DRAG_TYPE)} : draggedTabId;
+  return {row, tab, position: placement(source, tab, zone)};
 }
 
 function setFocusedRow(id) {
@@ -677,11 +612,18 @@ function focusNeighbor(id) {
 }
 
 const treeElement = $("tree");
+const mainElement = treeElement.closest?.("main") ?? treeElement.parentElement;
 // Rows use delegated handlers so cached rows never hold stale tab objects.
 treeElement.ondragstart = event => {
   const entry = rowEntry(event.target);
   if (!entry || selectionMode || !event.target.closest(".tab, .note-preview")) return;
-  event.dataTransfer.setData("application/x-context-tree-tab", entry.dataset.tabId);
+  const tab = tabsById.get(entry.dataset.tabId);
+  if (!tab) return;
+  event.dataTransfer.setData(
+    TAB_DRAG_TYPE,
+    JSON.stringify({windowId, tabId: entry.dataset.tabId, pinned: !!tab.pinned}),
+  );
+  if (tab.pinned) event.dataTransfer.setData(TAB_PINNED_DRAG_TYPE, "1");
   if (event.target.closest(".note-preview")) {
     // Show the title line, not the note text, so a drag looks the same wherever it starts.
     const title = rowCache.get(entry.dataset.tabId).row.querySelector(".tab");
@@ -693,7 +635,7 @@ treeElement.ondragstart = event => {
   closeTabMenu();
 };
 treeElement.ondragend = endTabDrag;
-treeElement.ondragover = event => {
+function onDragOver(event) {
   const {row, position} = dropTarget(event);
   if (!position) {
     setDropTarget();
@@ -702,20 +644,57 @@ treeElement.ondragover = event => {
   event.preventDefault();
   event.dataTransfer.dropEffect = "move";
   setDropTarget(row, position);
-};
-treeElement.ondragleave = event => {
-  if (dropTargetRow && !(event.relatedTarget instanceof Node && dropTargetRow.contains(event.relatedTarget))) {
+}
+function onDragLeave(event) {
+  const scope = dropTargetRow === treeElement ? mainElement : dropTargetRow;
+  if (dropTargetRow && !(event.relatedTarget instanceof Node && scope?.contains(event.relatedTarget))) {
     setDropTarget();
   }
-};
-treeElement.ondrop = event => {
+}
+function onDrop(event) {
   const {tab, position} = dropTarget(event);
   if (!position) return;
   event.preventDefault();
-  const tabId = draggedTabId;
+  const localTabId = draggedTabId;
+  const payload = parseDragData(event.dataTransfer);
   endTabDrag();
+  setDropTarget();
+  if (payload && Number.isInteger(windowId) && payload.windowId !== windowId) {
+    const params = {
+      windowId: payload.windowId,
+      targetWindowId: windowId,
+      tabIds: [payload.tabId],
+      includeDescendants: true,
+      ...(tab && position !== "append" ? {targetId: tab.id, position} : {}),
+    };
+    void action(async () => {
+      const {moved} = await call("tab.move", params);
+      if (savedContextName) showNamedStatus(savedContextName, mark => tp("sidebarMovedTabs", moved, mark));
+      else showStatus(tp("sidebarMovedTabsUnnamed", moved));
+    });
+    return;
+  }
+  const tabId = localTabId ?? payload?.tabId;
+  if (!tabId || !tab || position === "append") return;
   void action(() => call("tab.place", {tabId, targetId: tab.id, position}));
+}
+treeElement.ondragover = event => {
+  event.stopPropagation?.();
+  onDragOver(event);
 };
+treeElement.ondragleave = event => {
+  event.stopPropagation?.();
+  onDragLeave(event);
+};
+treeElement.ondrop = event => {
+  event.stopPropagation?.();
+  onDrop(event);
+};
+if (mainElement && mainElement !== treeElement) {
+  mainElement.ondragover = onDragOver;
+  mainElement.ondragleave = onDragLeave;
+  mainElement.ondrop = onDrop;
+}
 treeElement.onmousedown = event => {
   // Row buttons are pointer shortcuts with keyboard equivalents; keep focus on the tree item.
   if (event.target.closest?.("[data-action]")) event.preventDefault();
@@ -1260,7 +1239,9 @@ async function render() {
   const [tree, contexts] = await Promise.all([call("tree.get", {appearance: true}), call("context.list")]);
   if (revision !== viewRevision) return;
   const current = contexts.find(context => context.windowId === windowId);
-  moveTargets = sortContexts(contexts, uiLanguage).filter(context => context.id !== current?.id);
+  otherContexts = contexts.filter(context => context.id !== current?.id);
+  savedContextId = current?.id ?? null;
+  savedContextNote = current?.note ?? "";
   const contextName = current?.name ?? "";
   if (savedContextName !== contextName) {
     savedContextName = contextName;
@@ -1300,11 +1281,22 @@ function scheduleRender() {
   );
 }
 
+function updateContextNoteButton() {
+  const button = $("context-note");
+  const hasNote = Boolean(savedContextId && savedContextNote);
+  button.disabled = windowId === undefined || savingContext || !savedContextId;
+  button.classList.toggle("has-note", hasNote);
+  const label = hasNote ? t("sidebarEditContextNote") : t("sidebarAddContextNote");
+  button.setAttribute("aria-label", label);
+  button.title = hasNote ? `${label}\n${savedContextNote}` : label;
+}
+
 function updateSaveButtons() {
   const unavailable = windowId === undefined || savingContext;
   $("save").disabled = unavailable || !$("name").value.trim();
   $("park").disabled = unavailable;
   $("rename").disabled = unavailable;
+  updateContextNoteButton();
 }
 
 function showContextName() {
@@ -1335,7 +1327,7 @@ async function firefoxShowsSidebarTitle() {
 function layoutHeader() {
   const inToolbar = firefoxShowsName && !titleRefused && Boolean(savedContextName);
   const focused = document.activeElement;
-  const buttons = [$("rename"), $("park")];
+  const buttons = [$("rename"), $("context-note"), $("park")];
   const place = inToolbar ? $("toolbar") : $("context-view");
   if (buttons[0].parentElement !== place) {
     for (const button of buttons) place.insertBefore(button, inToolbar ? $("select-mode") : null);
@@ -1383,7 +1375,7 @@ function setRenaming(on, park = false) {
 let nameProblemShown = false;
 function nameInUse(name) {
   const lower = name.toLowerCase();
-  return moveTargets.some(context => context.name.toLowerCase() === lower);
+  return otherContexts.some(context => context.name.toLowerCase() === lower);
 }
 
 function clearNameProblem() {
@@ -1459,6 +1451,7 @@ $("name-form").onkeydown = event => {
 };
 $("cancel-rename").onclick = () => setRenaming(false);
 $("rename").onclick = () => setRenaming(true);
+$("context-note").onclick = () => editContextNote();
 $("context-name").ondblclick = () => setRenaming(true);
 $("park").onclick = () => (savedContextName ? void saveContext(true) : setRenaming(true, true));
 $("filter").oninput = () => {

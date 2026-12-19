@@ -34,6 +34,34 @@ const TAB_ACTIONS = [
     }),
   },
   {
+    id: "new-child-tab",
+    icon: "child",
+    menu: ({tab}, ops) => ({
+      label: t("menuNewChildTab"),
+      enabled: true,
+      run: () => ops.newChildTab(tab),
+    }),
+    item: ({source, tab}, ops) =>
+      source === "tab" || source === "unloaded"
+        ? {
+            label: t("menuNewChildTab"),
+            detail: t("paletteNewChildTabDetail"),
+            run: () => ops.newChildTab(tab),
+          }
+        : null,
+    command: ({byTarget}, ops) => ({
+      id: "new-child-tab",
+      label: t("menuNewChildTab"),
+      detail: byTarget(
+        t("commandNewChildTabCurrentDetail"),
+        t("commandNewChildTabSelectedOneDetail"),
+        t("commandNewChildTabSelectedDetail"),
+      ),
+      usesTabs: false,
+      run: () => ops.newChildTabSelection(),
+    }),
+  },
+  {
     id: "reload",
     icon: "reload",
     menu: ({tabs, multiple}, ops) => ({
@@ -124,6 +152,7 @@ const TAB_ACTIONS = [
   },
   {
     id: "move-branch",
+    icon: "move",
     menu: ({tab, multiple, isBranch}, ops) =>
       !multiple && isBranch
         ? {
@@ -238,6 +267,7 @@ const TAB_ACTIONS = [
   },
   {
     id: "toggle-note",
+    icon: "note",
     menu: ({tab, multiple, noteShown, alwaysShowNotes}, ops) =>
       tab.note && !multiple && !alwaysShowNotes
         ? {
@@ -249,6 +279,7 @@ const TAB_ACTIONS = [
   },
   {
     id: "select",
+    icon: "select",
     menu: ({tab, selected}, ops) => ({
       label: selected ? t("menuDeselectTab") : t("menuSelectTab"),
       enabled: true,
@@ -425,7 +456,7 @@ const TAB_ACTIONS = [
 
 // Follows the order of Firefox's own tab menu. The sidebar draws a separator between sections.
 const SIDEBAR_MENU_SECTIONS = [
-  ["new-tab-below"],
+  ["new-tab-below", "new-child-tab"],
   ["reload", "mute", "pin", "unload", "duplicate"],
   ["rename", "note", "toggle-note"],
   ["move", "move-branch", "copy-url", "copy-markdown", "select"],
@@ -442,6 +473,7 @@ const PALETTE_ITEM_ORDER = [
   "reload",
   "duplicate",
   "new-tab-below",
+  "new-child-tab",
   "unload",
   "close-branch",
   "close",
@@ -456,6 +488,7 @@ const PALETTE_COMMAND_ORDER = [
   "note",
   "rename",
   "new-tab-below",
+  "new-child-tab",
   "reload",
   "mute",
   "reopen-closed-tab",
@@ -481,9 +514,15 @@ function orderedTabActions(order) {
 // Returns the sections that have at least one item for this tab, each as a list of items.
 function sidebarTabMenuSections(context, ops) {
   const byId = new Map(TAB_ACTIONS.map(entry => [entry.id, entry]));
-  return SIDEBAR_MENU_SECTIONS.map(ids => ids.map(id => byId.get(id).menu(context, ops)).filter(Boolean)).filter(
-    items => items.length,
-  );
+  return SIDEBAR_MENU_SECTIONS.map(ids =>
+    ids
+      .map(id => {
+        const entry = byId.get(id);
+        const item = entry.menu(context, ops);
+        return item ? {id: entry.id, icon: entry.icon, ...item} : null;
+      })
+      .filter(Boolean),
+  ).filter(items => items.length);
 }
 
 function paletteTabItemActions(context, ops) {

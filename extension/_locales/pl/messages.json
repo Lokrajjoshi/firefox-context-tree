@@ -128,12 +128,6 @@
   "sidebarPinnedTabs": {
     "message": "Przypięte karty"
   },
-  "sidebarDestinationContext": {
-    "message": "Kontekst docelowy"
-  },
-  "sidebarMove": {
-    "message": "Przenieś"
-  },
   "sidebarTabActions": {
     "message": "Działania na karcie"
   },
@@ -396,136 +390,6 @@
       }
     }
   },
-  "sidebarMoveTabsTitle_one": {
-    "message": "Przenieś kartę"
-  },
-  "sidebarMoveTabsTitle_few": {
-    "message": "Przenieś $COUNT$ karty",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      }
-    }
-  },
-  "sidebarMoveTabsTitle_many": {
-    "message": "Przenieś $COUNT$ kart",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      }
-    }
-  },
-  "sidebarMoveTabsTitle_other": {
-    "message": "Przenieś $COUNT$ karty",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      }
-    }
-  },
-  "sidebarMoveBranchesTitle_one": {
-    "message": "Przenieś gałąź"
-  },
-  "sidebarMoveBranchesTitle_few": {
-    "message": "Przenieś $COUNT$ gałęzie",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      }
-    }
-  },
-  "sidebarMoveBranchesTitle_many": {
-    "message": "Przenieś $COUNT$ gałęzi",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      }
-    }
-  },
-  "sidebarMoveBranchesTitle_other": {
-    "message": "Przenieś $COUNT$ gałęzi",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      }
-    }
-  },
-  "sidebarMovedTabs_one": {
-    "message": "Przeniesiono $COUNT$ kartę do kontekstu „$NAME$”.",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      },
-      "name": {
-        "content": "$2"
-      }
-    }
-  },
-  "sidebarMovedTabs_few": {
-    "message": "Przeniesiono $COUNT$ karty do kontekstu „$NAME$”.",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      },
-      "name": {
-        "content": "$2"
-      }
-    }
-  },
-  "sidebarMovedTabs_many": {
-    "message": "Przeniesiono $COUNT$ kart do kontekstu „$NAME$”.",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      },
-      "name": {
-        "content": "$2"
-      }
-    }
-  },
-  "sidebarMovedTabs_other": {
-    "message": "Przeniesiono $COUNT$ karty do kontekstu „$NAME$”.",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      },
-      "name": {
-        "content": "$2"
-      }
-    }
-  },
-  "sidebarMovedTabsUnnamed_one": {
-    "message": "Przeniesiono $COUNT$ kartę do kontekstu.",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      }
-    }
-  },
-  "sidebarMovedTabsUnnamed_few": {
-    "message": "Przeniesiono $COUNT$ karty do kontekstu.",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      }
-    }
-  },
-  "sidebarMovedTabsUnnamed_many": {
-    "message": "Przeniesiono $COUNT$ kart do kontekstu.",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      }
-    }
-  },
-  "sidebarMovedTabsUnnamed_other": {
-    "message": "Przeniesiono $COUNT$ karty do kontekstu.",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      }
-    }
-  },
   "sidebarHiddenTabs_one": {
     "message": "$COUNT$ ukryta karta",
     "placeholders": {
@@ -619,6 +483,9 @@
   },
   "menuNewTabBelow": {
     "message": "Nowa karta poniżej"
+  },
+  "menuNewChildTab": {
+    "message": "Nowa karta podrzędna"
   },
   "menuReloadTab": {
     "message": "Odśwież kartę"
@@ -902,6 +769,15 @@
   },
   "commandNewTabBelowSelectedDetail": {
     "message": "Otwórz nową kartę za ostatnią zaznaczoną kartą, na tym samym poziomie."
+  },
+  "commandNewChildTabCurrentDetail": {
+    "message": "Otwórz nową kartę wewnątrz aktywnej karty."
+  },
+  "commandNewChildTabSelectedOneDetail": {
+    "message": "Otwórz nową kartę wewnątrz zaznaczonej karty."
+  },
+  "commandNewChildTabSelectedDetail": {
+    "message": "Otwórz nową kartę wewnątrz ostatniej zaznaczonej karty."
   },
   "commandReloadDetail": {
     "message": "Wczytaj ponownie. Zwolnione karty też się wczytają."
@@ -1590,6 +1466,21 @@
   },
   "optionsTabsAndContexts": {
     "message": "Karty i konteksty"
+  },
+  "optionsNewTabPosition": {
+    "message": "Otwieraj nowe karty"
+  },
+  "optionsNewTabPositionDescription": {
+    "message": "Gdzie przycisk nowej karty i skrót Firefoksa umieszczają nową kartę."
+  },
+  "optionsNewTabPositionRoot": {
+    "message": "Na końcu okna"
+  },
+  "optionsNewTabPositionChild": {
+    "message": "Jako podrzędną bieżącej karty"
+  },
+  "optionsNewTabPositionBelow": {
+    "message": "Poniżej bieżącej karty"
   },
   "optionsAskBeforeParking": {
     "message": "Pytaj przed zaparkowaniem kontekstu"
@@ -2639,6 +2530,9 @@
   },
   "paletteNewTabBelowDetail": {
     "message": "Otwórz nową kartę za tą kartą, na tym samym poziomie."
+  },
+  "paletteNewChildTabDetail": {
+    "message": "Otwórz nową kartę wewnątrz tej karty."
   },
   "paletteDuplicateDetail": {
     "message": "Zachowaj historię, nazwę i notatkę."
@@ -4276,6 +4170,130 @@
   },
   "yourTabsCopiesWindows_other": {
     "message": "$COUNT$ okna",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "analyticsActionContextNoteSet": {
+    "message": "Edycja notatki kontekstu"
+  },
+  "contextNote": {
+    "message": "Notatka kontekstu"
+  },
+  "sidebarContextNoteSaved": {
+    "message": "Zapisano notatkę kontekstu."
+  },
+  "sidebarAddContextNote": {
+    "message": "Dodaj notatkę kontekstu"
+  },
+  "sidebarEditContextNote": {
+    "message": "Edytuj notatkę kontekstu"
+  },
+  "paletteContextNoteDetail": {
+    "message": "Napisz notatkę do tego kontekstu."
+  },
+  "commandContextNote": {
+    "message": "Dodaj notatkę kontekstu…"
+  },
+  "commandEditContextNote": {
+    "message": "Edytuj notatkę kontekstu…"
+  },
+  "commandContextNoteDetail": {
+    "message": "Napisz lub edytuj notatkę kontekstu „$NAME$”.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "eventsContextNote": {
+    "message": "Edycja notatki kontekstu „$CONTEXT$”",
+    "placeholders": {
+      "context": {
+        "content": "$1"
+      }
+    }
+  },
+  "actionStepContextNote": {
+    "message": "Zastąp notatkę kontekstu „$CONTEXT$”.",
+    "placeholders": {
+      "context": {
+        "content": "$1"
+      }
+    }
+  },
+  "sidebarMovedTabs_one": {
+    "message": "Przeniesiono $COUNT$ kartę do kontekstu „$NAME$”.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "name": {
+        "content": "$2"
+      }
+    }
+  },
+  "sidebarMovedTabs_few": {
+    "message": "Przeniesiono $COUNT$ karty do kontekstu „$NAME$”.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "name": {
+        "content": "$2"
+      }
+    }
+  },
+  "sidebarMovedTabs_many": {
+    "message": "Przeniesiono $COUNT$ kart do kontekstu „$NAME$”.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "name": {
+        "content": "$2"
+      }
+    }
+  },
+  "sidebarMovedTabs_other": {
+    "message": "Przeniesiono $COUNT$ karty do kontekstu „$NAME$”.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "name": {
+        "content": "$2"
+      }
+    }
+  },
+  "sidebarMovedTabsUnnamed_one": {
+    "message": "Przeniesiono $COUNT$ kartę do kontekstu.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "sidebarMovedTabsUnnamed_few": {
+    "message": "Przeniesiono $COUNT$ karty do kontekstu.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "sidebarMovedTabsUnnamed_many": {
+    "message": "Przeniesiono $COUNT$ kart do kontekstu.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "sidebarMovedTabsUnnamed_other": {
+    "message": "Przeniesiono $COUNT$ karty do kontekstu.",
     "placeholders": {
       "count": {
         "content": "$1"
