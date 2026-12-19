@@ -392,7 +392,7 @@ test("opening another tab note clears an error from the previous dialog", async 
   assert.equal(get("note-status").textContent, "Tab no longer exists.");
 
   get("note-dialog").close();
-  run('call = async () => ({})');
+  run("call = async () => ({})");
   run('editNote({id: "t2", note: "Second note"})');
   assert.equal(get("note-status").textContent, "");
   assert.equal(get("note-dialog").open, true);
